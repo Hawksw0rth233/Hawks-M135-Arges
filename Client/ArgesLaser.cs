@@ -1,41 +1,80 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.CompilerServices;
 using Comfort.Common;
 using Diz.Resources;
 using EFT;
 using EFT.Ballistics;
 using EFT.InventoryLogic;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
+using LightStates = Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<EFT.LightsState>;
 
 namespace Hawks.Arges
 {
     public sealed partial class SpinUp
     {
-        // M135 model space. Centre of the forward circular end cap of the offset motor.
-        static readonly Vector3 MotorFace = new Vector3(-.252f, -.20025f, .10125f);
-        const float ImpactRange = 500f;
-        static readonly int DistanceId = Shader.PropertyToID("_Distance");
-        static readonly int IntensityId = Shader.PropertyToID("_Intensity");
-        static readonly int SizeId = Shader.PropertyToID("_Size");
-        static readonly int MaxDistanceId = Shader.PropertyToID("_MaxDist");
-        static readonly int FactorId = Shader.PropertyToID("_Factor");
-        static readonly int ColorId = Shader.PropertyToID("_Color");
-        readonly TrajectoryCalculator laserTrajectory = new TrajectoryCalculator();
-        readonly RaycastHit[] beamObstacles = new RaycastHit[16];
-        Material beamOnly;
-        Mesh impactMesh,
-            beamMesh;
-        MaterialPropertyBlock impactProperties,
-            beamProperties;
-        Light impactLight;
-        int laserLayer,
-            beamCollisionMask;
-        Func<RaycastHit, bool> ignoreOwner;
+        private sealed class HookBeginToggle0(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static void Prefix(
+                Player.FirearmController __instance,
+                ref bool animated,
+                out (bool active, bool animated) __state
+            ) => BeginToggle(__instance, ref animated, out __state);
+
+            [PatchPostfix]
+            static void Postfix(
+                Player.FirearmController __instance,
+                (bool active, bool animated) __state,
+                bool __result,
+                LightStates __0
+            ) => EndToggle(__instance, __state, __result, __0);
+        }
+
+        private sealed class HookIncludeLaserState1(System.Reflection.MethodBase target)
+            : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPostfix]
+            static void Postfix(
+                FirearmHandsInputTranslator __instance,
+                ref Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<LightsState> __result
+            ) => IncludeLaserState(__instance, ref __result);
+        }
+
+        private sealed class HookIncludeLaserComponent2(System.Reflection.MethodBase target)
+            : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPostfix]
+            static void Postfix(
+                Player.FirearmController __instance,
+                Il2CppSystem.Collections.Generic.Dictionary<string, LightComponent> __result
+            ) => IncludeLaserComponent(__instance, __result);
+        }
+
+        private sealed class HookIncludeLaserMod3(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPostfix]
+            static void Postfix(
+                Player.FirearmController __instance,
+                Il2CppSystem.Collections.Generic.List<LightComponent> __result
+            ) => IncludeLaserMod(__instance, __result);
+        }
+
+        Quaternion beamAxis;
+        LaserBeam visibleBeam;
         Player.FirearmController laserController;
         Transform laserBody;
+        Vector3 laserTip;
         LaserBeam beamPrefab;
         Action releaseLaserAsset;
         bool loadingBeam;
@@ -44,17 +83,23 @@ namespace Hawks.Arges
         const string LaserKey =
             "assets/content/items/mods/tactical/tactical_tt_dlp_tactical_precision_laser_sight.bundle";
 
-        sealed class SingleMode : ILightComponentTemplate
+        // Different managed wrappers can refer to the same IL2CPP weapon.
+        // Keep only a small session cache, without adding components to saved items.
+        static readonly Dictionary<nint, LightComponent> lights = new();
+        static readonly Queue<nint> lightOrder = new();
+
+        static LightComponent LightFor(Weapon weapon)
         {
-            public int ModesCount => 1;
+            var key = weapon.Pointer;
+            if (lights.TryGetValue(key, out var cached))
+                return cached;
+            var light = new LightComponent(weapon, new LightLaserTemplate { ModesCount = 1 });
+            if (lightOrder.Count >= 32)
+                lights.Remove(lightOrder.Dequeue());
+            lights.Add(key, light);
+            lightOrder.Enqueue(key);
+            return light;
         }
-
-        static readonly SingleMode mode = new SingleMode();
-        static readonly ConditionalWeakTable<Weapon, LightComponent> lights =
-            new ConditionalWeakTable<Weapon, LightComponent>();
-
-        static LightComponent LightFor(Weapon weapon) =>
-            lights.GetValue(weapon, w => new LightComponent(w, mode));
 
         static void BeginToggle(
             Player.FirearmController __instance,
@@ -63,7 +108,7 @@ namespace Hawks.Arges
         )
         {
             __state = default;
-            if (__instance.Item is Weapon w && w.TemplateId == WeaponId)
+            if (__instance.Item is Weapon w && IsArges(w.TemplateId))
             {
                 __state = (LightFor(w).IsActive, animated);
                 animated = false;
@@ -73,15 +118,22 @@ namespace Hawks.Arges
         static void EndToggle(
             Player.FirearmController __instance,
             (bool active, bool animated) __state,
-            bool __result
+            bool __result,
+            LightStates requested
         )
         {
-            if (
-                !__result
-                || !(__instance.Item is Weapon w)
-                || w.TemplateId != WeaponId
-                || LightFor(w).IsActive == __state.active
-            )
+            if (!__result || __instance.Item is not Weapon w || !IsArges(w.TemplateId))
+                return;
+            var light = LightFor(w);
+            if (requested != null)
+                foreach (var value in requested)
+                    if (value != null && value.Id == w.Id)
+                    {
+                        if (light.IsActive != value.IsActive)
+                            light.SetLightState(value);
+                        break;
+                    }
+            if (light.IsActive == __state.active)
                 return;
             var player = Singleton<GameWorld>.Instantiated
                 ? Singleton<GameWorld>.Instance.MainPlayer
@@ -96,53 +148,70 @@ namespace Hawks.Arges
 
         void RegisterLaserCommands()
         {
-            patch.Patch(
-                AccessTools.Method(typeof(Player.FirearmController), "SetLightsState"),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(BeginToggle)),
-                postfix: new HarmonyMethod(typeof(SpinUp), nameof(EndToggle))
+            Register(
+                new HookBeginToggle0(
+                    AccessTools.Method(typeof(Player.FirearmController), "SetLightsState")
+                )
             );
-            patch.Patch(
-                AccessTools.Method(typeof(FirearmHandsInputTranslator), "GetCurrentLightStates"),
-                postfix: new HarmonyMethod(typeof(SpinUp), nameof(IncludeLaserState))
+            Register(
+                new HookIncludeLaserState1(
+                    AccessTools.Method(typeof(FirearmHandsInputTranslator), "GetCurrentLightStates")
+                )
             );
-            patch.Patch(
-                AccessTools.Method(typeof(Player.FirearmController), "GetCurrentLightStatus"),
-                postfix: new HarmonyMethod(typeof(SpinUp), nameof(IncludeLaserComponent))
+            Register(
+                new HookIncludeLaserComponent2(
+                    AccessTools.Method(typeof(Player.FirearmController), "GetCurrentLightStatus")
+                )
             );
-            patch.Patch(
-                AccessTools.Method(typeof(Player.FirearmController), "GetAllLightMods"),
-                postfix: new HarmonyMethod(typeof(SpinUp), nameof(IncludeLaserMod))
+            Register(
+                new HookIncludeLaserMod3(
+                    AccessTools.Method(typeof(Player.FirearmController), "GetAllLightMods")
+                )
             );
         }
 
         static void IncludeLaserState(
             FirearmHandsInputTranslator __instance,
-            ref LightsState[] __result
+            ref Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<LightsState> __result
         )
         {
             var w = __instance._controller?.Item;
-            if (w?.TemplateId != WeaponId)
+            if (!IsArges(w?.TemplateId))
                 return;
-            Array.Resize(ref __result, __result.Length + 1);
-            __result[__result.Length - 1] = LightFor(w).GetLightState();
+            int count = __result?.Length ?? 0;
+            for (int i = 0; i < count; i++)
+                if (__result[i]?.Id == w.Id)
+                    return;
+            var states =
+                new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppReferenceArray<LightsState>(
+                    count + 1
+                );
+            for (int i = 0; i < count; i++)
+                states[i] = __result[i];
+            states[count] = LightFor(w).GetLightState();
+            __result = states;
         }
 
         static void IncludeLaserComponent(
             Player.FirearmController __instance,
-            Dictionary<string, LightComponent> __result
+            Il2CppSystem.Collections.Generic.Dictionary<string, LightComponent> __result
         )
         {
-            if (__instance.Item is Weapon w && w.TemplateId == WeaponId)
+            if (__instance.Item is Weapon w && IsArges(w.TemplateId))
                 __result[w.Id] = LightFor(w);
         }
 
         static void IncludeLaserMod(
             Player.FirearmController __instance,
-            List<LightComponent> __result
+            Il2CppSystem.Collections.Generic.List<LightComponent> __result
         )
         {
-            if (__instance.Item is Weapon w && w.TemplateId == WeaponId)
-                __result.Add(LightFor(w));
+            if (__instance.Item is Weapon w && IsArges(w.TemplateId))
+            {
+                var light = LightFor(w);
+                if (!__result.Contains(light))
+                    __result.Add(light);
+            }
         }
 
         async void LoadNativeBeam()
@@ -153,15 +222,18 @@ namespace Hawks.Arges
             try
             {
                 var assets = Singleton<IEasyAssets>.Instance;
-                var token = assets.Retain(new[] { LaserKey });
+                var token = assets.Retain(
+                    new Il2CppSystem.Collections.Generic.List<string> { LaserKey }
+                );
                 releaseLaserAsset = () => token.Release();
                 await EasyAssetsExtensions.LoadBundles(token);
                 if (!this)
                     return;
                 var device = assets.GetAsset<GameObject>(LaserKey);
-                beamPrefab = device
-                    .GetComponentsInChildren<LaserBeam>(true)
-                    .Single(b => b.transform.parent.name == "VIS_000");
+                var beams = device.GetComponentsInChildren<LaserBeam>(true);
+                beamPrefab = beams.FirstOrDefault(b => b.transform.parent.name == "VIS_000");
+                if (!beamPrefab)
+                    throw new InvalidOperationException("Arges: missing DLP visible laser");
             }
             catch (Exception e)
             {
@@ -177,26 +249,27 @@ namespace Hawks.Arges
             }
         }
 
+        void HideBeam()
+        {
+            if (visibleBeam && visibleBeam.gameObject.activeSelf)
+                visibleBeam.gameObject.SetActive(false);
+        }
+
         void ClearLaser()
         {
-            if (impactLight)
-                impactLight.enabled = false;
+            HideBeam();
+            if (visibleBeam)
+                Destroy(visibleBeam.gameObject);
+            visibleBeam = null;
             laserBody = null;
             laserController = null;
-            ignoreOwner = null;
         }
 
         void DisposeLaser()
         {
             ClearLaser();
-            if (impactLight)
-                Destroy(impactLight.gameObject);
-            if (impactMesh)
-                Destroy(impactMesh);
-            if (beamMesh)
-                Destroy(beamMesh);
-            if (beamOnly)
-                Destroy(beamOnly);
+            lights.Clear();
+            lightOrder.Clear();
         }
 
         bool BindLaser(Player player, Player.FirearmController controller)
@@ -204,72 +277,50 @@ namespace Hawks.Arges
             var rig = controller.HandsHierarchy?.Self;
             if (!rig)
                 return false;
-            if (laserController == controller && laserBody && laserBody.IsChildOf(rig))
+            if (
+                laserController == controller
+                && visibleBeam
+                && laserBody
+                && laserBody.IsChildOf(rig)
+            )
                 return true;
+            ClearLaser();
             if (!beamPrefab)
             {
                 LoadNativeBeam();
                 return false;
             }
-
-            ClearLaser();
-            laserBody = rig.GetComponentsInChildren<Transform>()
-                .FirstOrDefault(node => node.name == "M135");
+            // The gameplay fireport is temporarily offset outside camera rendering.
+            // Use the visible rotor instead. Gatling has a shorter barrel.
+            laserBody = rig.GetComponentsInChildren<Transform>(true)
+                .FirstOrDefault(t =>
+                    t.name == "ArgesFireRotor"
+                    && t.gameObject.activeInHierarchy
+                    && t.Find("Barrel_Standard")
+                );
             if (!laserBody)
                 return false;
-
-            if (!beamMesh)
-                CreateLaserGraphics();
+            var barrel = laserBody.Find("Barrel_Standard");
+            var face = new Vector3(
+                controller.Item.TemplateId == WesternId ? -.00665881f : -.00669925f,
+                0f,
+                -.001457172f
+            );
+            // Project the end plane onto the rotation axis, avoiding any radial wobble.
+            laserTip = Vector3.Project(
+                laserBody.InverseTransformPoint(barrel.TransformPoint(face)),
+                Vector3.down
+            );
+            var clone = Instantiate(beamPrefab.gameObject, laserBody, false);
+            clone.transform.localPosition = laserTip;
+            clone.SetActive(false);
+            clone.name = "Arges DLP VIS";
+            visibleBeam = clone.GetComponent<LaserBeam>();
+            visibleBeam.RayStart = 0f;
+            visibleBeam.SetOwner(true);
             laserController = controller;
-            ignoreOwner = hit => player.HasBodyPartCollider(hit.collider);
             return true;
         }
-
-        void CreateLaserGraphics()
-        {
-            beamOnly = new Material(beamPrefab.BeamMaterial);
-            beamOnly.SetFloat(FactorId, beamOnly.GetFloat(FactorId) * 4f);
-            beamProperties = new MaterialPropertyBlock();
-            impactProperties = new MaterialPropertyBlock();
-            impactProperties.SetFloat(MaxDistanceId, ImpactRange);
-            laserLayer = LayerMask.NameToLayer("Default");
-            beamCollisionMask = beamPrefab.Mask | LayerMask.GetMask("HitCollider");
-            impactMesh = CreateLaserQuad("Arges impact point", -1f, 1f, 1f);
-            float width = beamPrefab.BeamSize;
-            beamMesh = CreateLaserQuad("Arges beam", 0f, 1f, width);
-            beamMesh.bounds = new Bounds(
-                Vector3.forward * (ImpactRange / 2f),
-                new Vector3(width * 2f, width * 2f, ImpactRange)
-            );
-
-            if (beamPrefab.UsePointLight)
-            {
-                impactLight = new GameObject("Arges impact light").AddComponent<Light>();
-                impactLight.enabled = false;
-                impactLight.type = LightType.Spot;
-                impactLight.color =
-                    beamPrefab.BeamMaterial.GetColor(ColorId)
-                    * beamPrefab.BeamMaterial.GetFloat(FactorId);
-                impactLight.range = beamPrefab.LightRange;
-                impactLight.cookie = beamPrefab.Cookie;
-                impactLight.shadows = LightShadows.None;
-            }
-        }
-
-        static Mesh CreateLaserQuad(string name, float bottom, float top, float halfWidth) =>
-            new Mesh
-            {
-                name = name,
-                vertices = new[]
-                {
-                    new Vector3(-halfWidth, bottom),
-                    new Vector3(halfWidth, bottom),
-                    new Vector3(-halfWidth, top),
-                    new Vector3(halfWidth, top),
-                },
-                uv = new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one },
-                triangles = new[] { 0, 1, 3, 3, 2, 0 },
-            };
 
         void UpdateLaser()
         {
@@ -278,9 +329,12 @@ namespace Hawks.Arges
                 : null;
             if (
                 !player
-                || !(player.HandsController is Player.FirearmController controller)
+                || !(
+                    player.HandsController?.TryCast<Player.FirearmController>()
+                    is Player.FirearmController controller
+                )
                 || !(controller.Item is Weapon weapon)
-                || weapon.TemplateId != WeaponId
+                || !IsArges(weapon.TemplateId)
             )
             {
                 if (laserController != null)
@@ -288,109 +342,54 @@ namespace Hawks.Arges
                 return;
             }
 
-            if (impactLight && impactLight.enabled)
-                impactLight.intensity = 0f;
             if (
                 !LightFor(weapon).IsActive
                 || player.IsInventoryOpened
                 || !BindLaser(player, controller)
                 || !laserBody.gameObject.activeInHierarchy
             )
-                return;
-
-            var fireport = controller.CurrentFireport;
-            if (fireport == null || !fireport.Original)
-                return;
-            var ammo = weapon.HasChambers
-                ? weapon.Chambers[0].ContainedItem as Ammo
-                : weapon.GetCurrentMagazine()?.Cartridges?.Last as Ammo;
-            if (ammo == null || ammo.IsUsed || ammo.InitialSpeed <= 0f)
-                return;
-
-            var origin = fireport.position;
-            var direction = controller.WeaponDirection;
-            controller.AdjustShotVectors(ref origin, ref direction);
-            if (!controller.IsNoOffsetShooting())
             {
-                var spread = SpreadAt(controller, NextSpreadIndex(controller));
-                direction = (
-                    direction * 100f + spread * PredictDispersion(player, controller, weapon, ammo)
-                ).normalized;
+                HideBeam();
+                return;
             }
 
-            var emitter = laserBody.TransformPoint(MotorFace);
-            var view = Camera.main;
-            if (view && player.FirstPersonPointOfView && player.PlayerBones.RightPalm)
-                emitter = GripPose(view.transform, player.PlayerBones.RightPalm.position)
-                    .MultiplyPoint3x4(emitter);
+            // Parallel zero: follow the weapon axis, without sampling ammo or the next spread offset.
+            var direction = controller.WeaponDirection.normalized;
+            if (direction.sqrMagnitude < .99f)
+            {
+                HideBeam();
+                return;
+            }
 
-            bool found = TraceLaserImpact(
-                origin,
-                direction,
-                ammo,
-                weapon.SpeedFactor,
-                out var hit,
-                out var end
-            );
-            DrawLaserImpact(
-                emitter,
-                found ? hit.point : end,
-                hit.normal,
-                found && ammo.ProjectileCount == 1
-            );
+            beamAxis = Quaternion.LookRotation(direction);
+            SyncLaserOrigin(false);
+            if (!visibleBeam.gameObject.activeSelf)
+                visibleBeam.gameObject.SetActive(true);
         }
 
-        bool TraceLaserImpact(
-            Vector3 origin,
-            Vector3 direction,
-            Ammo ammo,
-            float speedFactor,
-            out RaycastHit hit,
-            out Vector3 end
-        )
+        void SyncLaserOrigin(bool rendering)
         {
-            var velocity = direction * (ammo.InitialSpeed * speedFactor);
-            var mask = BallisticsCalculatorConstants.HitMask;
-            var previous = origin;
-            hit = default;
-            end = origin;
-            laserTrajectory.Initialize(
-                origin,
-                velocity,
-                ammo.BulletMassGram,
-                ammo.BulletDiameterMilimeters,
-                ammo.BallisticCoeficient
-            );
-            try
+            if (!visibleBeam || !laserBody)
+                return;
+            var origin = laserBody.TransformPoint(laserTip);
+            if (!rendering && gripPort && laserBody.IsChildOf(gripPort.parent))
             {
-                for (int step = 1; step < laserTrajectory.MaxAllowedLength; ++step)
-                {
-                    end = laserTrajectory.Next().position;
-                    bool atLimit = (end - origin).sqrMagnitude >= ImpactRange * ImpactRange;
-                    if (atLimit)
-                        end = origin + (end - origin).normalized * ImpactRange;
-                    if (
-                        Shot.LinecastInBothSides(
-                            previous,
-                            end,
-                            out hit,
-                            out _,
-                            mask,
-                            mask,
-                            ignoreOwner
-                        )
-                    )
-                        return true;
-                    if (atLimit)
-                        break;
-                    previous = end;
-                }
-                return false;
+                var camera = Camera.main;
+                var owner = gripFovOwner;
+                if (camera && owner && owner.PlayerBones.RightPalm)
+                    origin = GripPose(camera.transform, owner.PlayerBones.RightPalm.position)
+                        .MultiplyPoint3x4(origin);
             }
-            finally
-            {
-                laserTrajectory.ClearClass();
-            }
+            visibleBeam.transform.SetPositionAndRotation(origin, beamAxis);
+            // Native LateUpdate caches a world matrix before ApplyGrip moves the viewmodel.
+            // Keep native beam shape, length, direction, and hit point.
+            if (!rendering || visibleBeam._beamInfo == null)
+                return;
+            var matrix = visibleBeam._beamInfo.BeamTransform;
+            matrix.m03 = origin.x;
+            matrix.m13 = origin.y;
+            matrix.m23 = origin.z;
+            visibleBeam._beamInfo.BeamTransform = matrix;
         }
 
         static float PredictDispersion(
@@ -441,97 +440,11 @@ namespace Hawks.Arges
                 && durability < Math.Max(buff.ThresholdDurability, .5);
             float buffSpread = wearsOff ? 1f : (float)buff.WeaponSpread;
             float deviation = weapon.GetBarrelDeviation(durability) * buffSpread;
-            return controller.float_3
+            return controller.COI
                 * ammo.AmmoFactor
                 * heatSpread
                 * deviation
                 * (Mathf.Approximately(buffSpread, 0f) ? 1f : buffSpread);
-        }
-
-        void DrawLaserImpact(Vector3 emitter, Vector3 target, Vector3 normal, bool hasImpact)
-        {
-            Vector3 axis = target - emitter;
-            float distance = axis.magnitude;
-            if (distance <= .001f)
-                return;
-
-            Vector3 forward = axis / distance;
-            Quaternion orientation = Quaternion.LookRotation(forward);
-            float beamDistance = distance;
-            float start = beamPrefab.RayStart;
-            // A cover edge can block the emitter's straight beam without being on the shot path.
-            // Clip the beam separately so it cannot light through that cover.
-            if (distance > start)
-            {
-                int count = Physics.RaycastNonAlloc(
-                    emitter + forward * start,
-                    forward,
-                    beamObstacles,
-                    distance - start,
-                    beamCollisionMask
-                );
-                for (int index = 0; index < count; ++index)
-                    if (!ignoreOwner(beamObstacles[index]))
-                        beamDistance = Mathf.Min(
-                            beamDistance,
-                            start + beamObstacles[index].distance
-                        );
-            }
-
-            float factor = beamPrefab.IntensityFactor;
-            beamProperties.SetFloat(DistanceId, beamDistance);
-            float beamIntensity =
-                hasImpact || beamDistance < distance - .001f
-                    ? (1f - Mathf.Clamp01(beamDistance / ImpactRange)) * factor
-                    : factor;
-            beamProperties.SetFloat(IntensityId, beamIntensity);
-            Graphics.DrawMesh(
-                beamMesh,
-                emitter,
-                orientation,
-                beamOnly,
-                laserLayer,
-                null,
-                0,
-                beamProperties
-            );
-            if (!hasImpact)
-                return;
-
-            float fraction = Mathf.Clamp01(distance / ImpactRange);
-            float intensity = (1f - fraction) * factor;
-            impactProperties.SetFloat(IntensityId, intensity);
-            impactProperties.SetFloat(
-                SizeId,
-                Mathf.Lerp(beamPrefab.PointSizeClose, beamPrefab.PointSizeFar, fraction)
-            );
-            Graphics.DrawMesh(
-                impactMesh,
-                target,
-                Quaternion.LookRotation(normal),
-                beamPrefab.PointMaterial,
-                laserLayer,
-                null,
-                0,
-                impactProperties
-            );
-
-            if (!impactLight || beamDistance + .01f < distance)
-                return;
-            var lightPosition =
-                target + (normal - forward).normalized * beamPrefab.SurfaceOffsetForLight;
-            impactLight.transform.SetPositionAndRotation(
-                lightPosition,
-                Quaternion.Lerp(Quaternion.LookRotation(target - lightPosition), orientation, .25f)
-            );
-            impactLight.intensity = intensity * beamPrefab.LightIntensity;
-            impactLight.spotAngle = Mathf.Lerp(
-                beamPrefab.AngleCloseFar.x,
-                beamPrefab.AngleCloseFar.y,
-                fraction
-            );
-            if (!impactLight.enabled)
-                impactLight.enabled = true;
         }
     }
 }

@@ -1,23 +1,23 @@
 # M135 Arges for SPT
 
-Release 1.1.3 targets SPT 4.1.6. Extract the release ZIP into the folder containing EscapeFromTarkov.exe.
+Version 1.2.0 targets SPT 5.0.x. The previous 1.1.3 release remains available for SPT 4.1.6.
 
-In the F12 configuration manager, open **M135 Arges spin-up → Weapon → Fire rate (RPM)**. The default is 1337 RPM. Changes apply on the next burst.
+Peacekeeper sells the M135 Arges and its brass-and-wood "Gatling" variant. The two models share weapon mastery and accept either 500-round belt. The "Gatling" costs $2,160 at loyalty level 4, with one available per restock. Its weapon and matching belt are excluded from the flea market by default.
+
+In F12, open **M135 Arges spin-up → Weapon → Fire rate (RPM)**. The default is 1,805 RPM. Changes apply on the next burst. Existing settings carry over.
 
 ## Build the plugins
 
-With the .NET 10 SDK installed, run these commands from the repository root. Substitute your SPT installation directory.
+Use the .NET 10 SDK and the NuGet sources in this repository. Run these commands from the repository root, substituting your SPT installation directory.
 
-    dotnet build Client/Hawks.Arges.Client.csproj -c Release "-p:SPTRoot=E:/SPT 4.1.6"
-    dotnet build Server/Hawks.Arges.Server.csproj -c Release "-p:SPTRoot=E:/SPT 4.1.6"
+    dotnet build Client/Hawks.Arges.Client.csproj -c Release
+    dotnet build Server/Hawks.Arges.Server.csproj -c Release "-p:SPTRoot=E:/SPT 5.0.0"
 
-Install the client DLL and Client/inspect-rotor.txt in BepInEx/plugins/Hawks-Arges. Install the server DLL and bundles.json in SPT_Runtime/user/mods/Hawks-Arges, with the two asset bundles under bundles/hawks.
+The client DLL and Client/inspect-rotor.txt belong in BepInEx/plugins/Hawks-Arges. The server DLL and bundles.json belong in SPT_Runtime/user/mods/Hawks-Arges. The four bundles from the matching release go in its bundles/hawks subdirectory.
 
-## Unity assets
+## Assets
 
-Editor contains the Unity asset build scripts and animation samples. Rebuilding the bundles requires the project-specific Unity 2022.3.43f1 WTT SDK assets, prepared prefabs, animation controllers, and PAYDAY 3 conversion inputs. These inputs and game libraries are external to this source repository. The scripts use paths relative to the Unity project root. Place the editor C# scripts in Assets/Editor; provide Editor/*.txt, Editor/anim-audio.json and the Client and bundles directories at the project root.
-
-To reproduce the 1.1.3 arm bake, put the unmodified 1.1.2 weapon bundle at `right-arm-bake/before.bundle` in the Unity project. Run `ArgesRightArmBake.Run`, then run `python Editor/merge_right_arm_clips.py right-arm-bake` and `ArgesRightArmBake.Verify`. The repaired weapon bundle is `right-arm-bake/after.bundle`. Set `HAWKS_ARGES_BAKE_WORK` to use another directory and pass the same directory to the Python script.
+The Editor directory preserves the earlier Unity 2022 asset pipeline for reference. The 5.0 release uses updated animation and audio data and a separate set of "Gatling" assets. Building the plugins does not rebuild those bundles. The original project assets and game libraries are external to this repository.
 
 ## License
 

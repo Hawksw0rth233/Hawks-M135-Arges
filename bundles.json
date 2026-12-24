@@ -13,6 +13,20 @@
         "shaders",
         "cubemaps"
       ]
+    },
+    {
+      "key": "hawks/weapon_m135_arges_gatling.bundle",
+      "dependencyKeys": [
+        "shaders",
+        "cubemaps"
+      ]
+    },
+    {
+      "key": "hawks/mag_m135_arges_gatling.bundle",
+      "dependencyKeys": [
+        "shaders",
+        "cubemaps"
+      ]
     }
   ]
 }

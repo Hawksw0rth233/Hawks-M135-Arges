@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Comfort.Common;
 using EFT;
 using EFT.CameraControl;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace Hawks.Arges
@@ -18,7 +19,7 @@ namespace Hawks.Arges
         const float ReferenceGripScale = 1f;
         Player gripFovOwner;
         Player.FirearmController gripFovHands;
-        CameraManager gripFovCamera;
+        ICameraManager gripFovCamera;
 
         void SetGripFov()
         {
@@ -51,11 +52,11 @@ namespace Hawks.Arges
                 : null;
             var gun =
                 player && player.PointOfView == EPointOfView.FirstPerson
-                    ? player.HandsController as Player.FirearmController
+                    ? player.HandsController?.TryCast<Player.FirearmController>()
                     : null;
 
             if (
-                gun?.Item?.TemplateId != WeaponId
+                !IsArges(gun?.Item?.TemplateId)
                 || !(gun.HandsHierarchy?.Self)
                 || !player.ProceduralWeaponAnimation
             )
@@ -77,7 +78,7 @@ namespace Hawks.Arges
             ReleaseGripFov();
             gripFovOwner = player;
             gripFovHands = gun;
-            gripFovCamera = CameraManager.instance;
+            gripFovCamera = CameraManager.Instance;
             player.OnHandsControllerChanged += GripHandsChanged;
             if (gripFovCamera != null)
                 gripFovCamera.FoVUpdateAction += GripCameraFovChanged;
@@ -151,8 +152,11 @@ namespace Hawks.Arges
             if (
                 !player
                 || player.PointOfView != EPointOfView.FirstPerson
-                || !(player.HandsController is Player.FirearmController controller)
-                || controller.Item?.TemplateId != WeaponId
+                || !(
+                    player.HandsController?.TryCast<Player.FirearmController>()
+                    is Player.FirearmController controller
+                )
+                || !IsArges(controller.Item?.TemplateId)
             )
                 return;
             var weapon = player.ProceduralWeaponAnimation?.HandsContainer?.WeaponRoot;
@@ -161,8 +165,7 @@ namespace Hawks.Arges
                 return;
             UpdateGripFov();
             var basis = camera.transform;
-            if (gripPort)
-                gripPort.localPosition = portRest;
+            RestoreMuzzleAnchors();
             var pose = GripPose(basis, bones.RightPalm.position);
             AddGripRoot(weapon, basis);
             if (bones.Upperarms != null)
@@ -179,6 +182,9 @@ namespace Hawks.Arges
                     pose.rotation * root.rotation
                 );
             }
+            // The visual grip adds roll and pitch. Keep the zero-spread shot axis.
+            if (visibleBeam && visibleBeam.gameObject.activeSelf && laserController == gripFovHands)
+                SyncLaserOrigin(true);
         }
 
         void RestoreGrip()
@@ -198,12 +204,23 @@ namespace Hawks.Arges
         // Follow the visible muzzle centre without moving the rig or changing its firing axis.
         Transform gripPort;
         Vector3 portRest;
+        Transform muzzleFx;
+        Vector3 fxRest;
+        Quaternion fxRestRotation;
 
-        void ReleaseGripPort()
+        void RestoreMuzzleAnchors()
         {
             if (gripPort)
                 gripPort.localPosition = portRest;
+            if (muzzleFx)
+                muzzleFx.SetLocalPositionAndRotation(fxRest, fxRestRotation);
+        }
+
+        void ReleaseGripPort()
+        {
+            RestoreMuzzleAnchors();
             gripPort = null;
+            muzzleFx = null;
         }
 
         void UpdateGripPort()
@@ -213,10 +230,10 @@ namespace Hawks.Arges
             var player = Singleton<GameWorld>.Instantiated
                 ? Singleton<GameWorld>.Instance.MainPlayer
                 : null;
-            var gun = player ? player.HandsController as Player.FirearmController : null;
+            var gun = player ? player.HandsController?.TryCast<Player.FirearmController>() : null;
             var camera = Camera.main;
             var port =
-                gun?.Item?.TemplateId == WeaponId
+                IsArges(gun?.Item?.TemplateId)
                 && player.PointOfView == EPointOfView.FirstPerson
                 && camera
                 && player.PlayerBones.RightPalm
@@ -229,13 +246,24 @@ namespace Hawks.Arges
                 {
                     gripPort = port;
                     portRest = port.localPosition;
+                    muzzleFx = port.parent ? port.parent.Find("ArgesMuzzleFX") : null;
+                    if (muzzleFx)
+                    {
+                        fxRest = muzzleFx.localPosition;
+                        fxRestRotation = muzzleFx.localRotation;
+                    }
                 }
             }
             if (!gripPort || !gripPort.parent)
                 return;
             var original = gripPort.parent.TransformPoint(portRest);
-            gripPort.position = GripPose(camera.transform, player.PlayerBones.RightPalm.position)
-                .MultiplyPoint3x4(original);
+            var pose = GripPose(camera.transform, player.PlayerBones.RightPalm.position);
+            gripPort.position = pose.MultiplyPoint3x4(original);
+            if (muzzleFx && muzzleFx.parent == gripPort.parent)
+                muzzleFx.SetPositionAndRotation(
+                    gripPort.position,
+                    pose.rotation * gripPort.parent.rotation * fxRestRotation
+                );
         }
 
         void AfterGrip(Camera camera)
@@ -244,19 +272,30 @@ namespace Hawks.Arges
             {
                 RestoreGrip();
                 UpdateGripPort();
+                if (
+                    visibleBeam
+                    && visibleBeam.gameObject.activeSelf
+                    && laserController == gripFovHands
+                )
+                    SyncLaserOrigin(false);
             }
         }
 
+        Camera.CameraCallback preGrip,
+            postGrip;
+
         void OnEnable()
         {
-            Camera.onPreCull += ApplyGrip;
-            Camera.onPostRender += AfterGrip;
+            preGrip ??= (System.Action<Camera>)ApplyGrip;
+            postGrip ??= (System.Action<Camera>)AfterGrip;
+            Camera.onPreCull += preGrip;
+            Camera.onPostRender += postGrip;
         }
 
         void OnDisable()
         {
-            Camera.onPreCull -= ApplyGrip;
-            Camera.onPostRender -= AfterGrip;
+            Camera.onPreCull -= preGrip;
+            Camera.onPostRender -= postGrip;
             RestoreGrip();
             ReleaseGripPort();
             ReleaseGripFov();

@@ -5,14 +5,279 @@ using EFT;
 using EFT.Communications;
 using EFT.InventoryLogic;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace Hawks.Arges
 {
-    [BepInPlugin("team.aminus.arges.client", "M135 Arges spin-up", "1.1.3")]
-    public sealed partial class SpinUp : BaseUnityPlugin
+    [BepInPlugin("team.aminus.arges.client", "M135 Arges spin-up", "1.2.0")]
+    public sealed class Bootstrap : BepInEx.Unity.IL2CPP.BasePlugin
     {
+        internal static Bootstrap Instance;
+
+        public override void Load()
+        {
+            Instance = this;
+            AddComponent<SpinUp>();
+        }
+    }
+
+    public sealed partial class SpinUp : UnityEngine.MonoBehaviour
+    {
+        private sealed class HookPackRounds0(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static bool Prefix(
+                EFT.InventoryLogic.StackSlot __instance,
+                bool simulate,
+                ref Diz.LanguageExtensions.OperationResult<EFT.InventoryLogic.ContainerAddResult> __result
+            ) => PackRounds(__instance, simulate, ref __result);
+        }
+
+        private sealed class HookHideIconTool1(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static void Prefix(GameObject model) => HideIconTool(model);
+
+            [PatchPostfix]
+            static void Postfix(GameObject model, Camera camera, float cameraAspect) =>
+                FitArgesIcon(model, camera, cameraAspect);
+        }
+
+        private sealed class HookArgesIconHash2(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPostfix]
+            static void Postfix(EFT.InventoryLogic.Item __0, ref int __result) =>
+                ArgesIconHash(__0, ref __result);
+        }
+
+        private sealed class HookIconRequest3(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static void Prefix(EFT.InventoryLogic.Item item, ref bool forcedGeneration) =>
+                IconRequest(item, ref forcedGeneration);
+        }
+
+        private sealed class HookPositionPreview4(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static void Prefix(
+                GameObject itemGameObject,
+                ref Il2CppSystem.Nullable<Vector3> initialRotation
+            ) => PositionPreview(itemGameObject, ref initialRotation);
+        }
+
+        private sealed class HookCameraFit5(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static bool Prefix(Camera camera, Bounds bounds, string itemTemplateId) =>
+                CameraFit(camera, bounds, itemTemplateId);
+        }
+
+        private sealed class HookFilter6(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static bool Prefix(Player.FirearmController __instance, bool __0) =>
+                Filter(__instance, __0);
+        }
+
+        private sealed class HookAllowMenuReload7(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static bool Prefix(EFT.InventoryLogic.Weapon __0) => AllowMenuReload(__0);
+        }
+
+        private sealed class HookUnloadFromBag8(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static bool Prefix(
+                EFT.InventoryLogic.Weapon __0,
+                EFT.UI.ItemUiContext __instance,
+                ref Il2CppSystem.Threading.Tasks.Task __result
+            ) => UnloadFromBag(__0, __instance, ref __result);
+        }
+
+        private sealed class HookAllowMenuLoadUnload9(System.Reflection.MethodBase target)
+            : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static bool Prefix(
+                EFT.InventoryLogic.Weapon __0,
+                ref Il2CppSystem.Threading.Tasks.Task __result
+            ) => AllowMenuLoadUnload(__0, ref __result);
+        }
+
+        private sealed class HookInsertFeed10(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static bool Prefix(
+                EFT.InventoryLogic.Slot __instance,
+                bool simulate,
+                bool ignoreRestrictions,
+                ref Diz.LanguageExtensions.OperationResult<EFT.InventoryLogic.ContainerAddResult> __result
+            )
+            {
+                if (!BlockFeedChange(__instance, simulate, ignoreRestrictions))
+                    return true;
+                __result = new EFT.InventoryLogic.NotRaidModdableError(__instance.ParentItem);
+                return false;
+            }
+        }
+
+        private sealed class HookRemoveFeed11(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static bool Prefix(
+                EFT.InventoryLogic.Slot __instance,
+                bool simulate,
+                bool ignoreRestrictions,
+                ref Diz.LanguageExtensions.OperationResult<EFT.InventoryLogic.ContainerRemoveResult> __result
+            )
+            {
+                if (!BlockFeedChange(__instance, simulate, ignoreRestrictions))
+                    return true;
+                __result = new EFT.InventoryLogic.NotRaidModdableError(__instance.ParentItem);
+                return false;
+            }
+        }
+
+        private sealed class HookLoadFeed12(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static bool Prefix(
+                EFT.InventoryLogic.Magazine __1,
+                ref Il2CppSystem.Threading.Tasks.Task<Comfort.Common.IResult> __result
+            ) => LoadFeed(__1, ref __result);
+        }
+
+        private sealed class HookSteadyHipFire13(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPostfix]
+            static void Postfix(Player.FirearmController __instance) => SteadyHipFire(__instance);
+        }
+
+        private sealed class HookArgesShot14(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static void Prefix(
+                Player.FirearmController __instance,
+                EFT.InventoryLogic.IWeapon __0,
+                Ammo __1,
+                ref Vector3 __3
+            ) => ArgesShot(__instance, __0, __1, ref __3);
+        }
+
+        private sealed class HookSlowRecovery15(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static void Prefix(Stamina __instance, float dt) => SlowRecovery(__instance, dt);
+        }
+
+        private sealed class HookInventoryPortraitStart18(System.Reflection.MethodBase target)
+            : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static void Prefix(
+                EFT.UI.PlayerModelLoader __instance,
+                EFT.InventoryLogic.Item weapon,
+                ref bool animateWeapon,
+                out bool __state
+            )
+            {
+                __state = IsArges(weapon?.TemplateId);
+                if (__state)
+                    animateWeapon = false;
+                TrackPortrait(__instance.ModelPlayerPoser, __state);
+            }
+
+            [PatchPostfix]
+            static void Postfix(EFT.UI.PlayerModelLoader __instance, bool __state)
+            {
+                if (__state)
+                    TrackPortrait(__instance.ModelPlayerPoser, true);
+            }
+        }
+
+        private sealed class HookAllowCheck19(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static bool Prefix(Player.FirearmController __instance) => AllowCheck(__instance);
+        }
+
+        private sealed class HookClientChamber(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static bool Prefix(EFT.ClientFirearmController __instance) => AllowCheck(__instance);
+        }
+
+        private sealed class HookAim20(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPrefix]
+            static bool Prefix(Player.FirearmController __instance, bool __0) =>
+                Aim(__instance, __0);
+        }
+
+        private sealed class HookExamine21(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPostfix]
+            static void Postfix(Player.FirearmController __instance, bool __result) =>
+                Examine(__instance, __result);
+        }
+
+        public SpinUp(System.IntPtr pointer)
+            : base(pointer) { }
+
+        internal BepInEx.Configuration.ConfigFile Config => Bootstrap.Instance.Config;
+        private BepInEx.Logging.ManualLogSource Logger => Bootstrap.Instance.Log;
         const string WeaponId = "686a13500000000000000001";
+        const string WesternId = "686a13500000000000000011";
+
+        static bool IsArges(string id) => id is WeaponId or WesternId;
+
+        static bool IsBelt(string id) =>
+            id is "686a13500000000000000002" or "686a13500000000000000012";
 
         // The source start clip lasts 29 frames at 30 fps.
         const float ReadyTime = 29f / 30f;
@@ -27,11 +292,23 @@ namespace Hawks.Arges
             public bool Held,
                 PreSpin,
                 ReleasedToGame;
-            public float Charge,
-                MotorStart;
+            public float Charge;
             public Transform Rotor;
             public AudioSource Motor;
             public AudioClip[] Clicks;
+            public WeaponSoundPlayer Sounds;
+            public BaseSoundPlayer.SoundElement Release;
+            public bool ShotPending;
+            public float MotorLevel;
+
+            public void EndBurst()
+            {
+                if (!ShotPending)
+                    return;
+                ShotPending = false;
+                if (Sounds && Sounds.isActiveAndEnabled && Release != null)
+                    Sounds.PlayRandomClip(Release);
+            }
         }
 
         float[] inspectionAngles;
@@ -47,13 +324,20 @@ namespace Hawks.Arges
 
         readonly Dictionary<Player.FirearmController, Look> looks =
             new Dictionary<Player.FirearmController, Look>();
-        Harmony patch;
+        readonly List<ModulePatch> hooks = new();
+
+        void Register(ModulePatch hook)
+        {
+            hook.Enable();
+            hooks.Add(hook);
+        }
+
         static readonly HashSet<int> refreshed = new HashSet<int>();
 
         static void IconRequest(EFT.InventoryLogic.Item item, ref bool forcedGeneration)
         {
             if (
-                (item.TemplateId == WeaponId || item.TemplateId == "686a13500000000000000002")
+                (IsArges(item.TemplateId) || IsBelt(item.TemplateId))
                 && refreshed.Add(IconsHash.GetItemHash(item))
             )
                 forcedGeneration = true;
@@ -63,8 +347,7 @@ namespace Hawks.Arges
         {
             if (!root || !root.GetComponentsInChildren<Transform>(true).Any(t => t.name == "M135"))
                 return;
-            var tone =
-                root.GetComponent<ArgesPreviewRestore>()
+            var tone = root.GetComponent<ArgesPreviewRestore>()
                 ?? root.AddComponent<ArgesPreviewRestore>();
             tone.ApplyTone(root);
             var meshes = root.GetComponentsInChildren<MeshRenderer>(true);
@@ -79,8 +362,7 @@ namespace Hawks.Arges
                     continue;
                 if (!root.GetComponentsInChildren<Transform>(true).Any(t => t.name == "M135"))
                     return;
-                var restore =
-                    root.GetComponent<ArgesPreviewRestore>()
+                var restore = root.GetComponent<ArgesPreviewRestore>()
                     ?? root.AddComponent<ArgesPreviewRestore>();
                 restore.Hidden.Add(mesh);
                 mesh.enabled = false;
@@ -89,8 +371,8 @@ namespace Hawks.Arges
 
         static void ArgesIconHash(EFT.InventoryLogic.Item __0, ref int __result)
         {
-            if (__0 is EFT.InventoryLogic.Weapon weapon && weapon.TemplateId == WeaponId)
-                __result ^= weapon.GetCurrentMagazine() == null ? 0x41B308 : 0x41B309;
+            if (IsArges(__0?.TemplateId) && __0.TryCast<Weapon>() is Weapon weapon)
+                __result ^= weapon.GetCurrentMagazine() == null ? 0x41B40A : 0x41B40B;
         }
 
         static void HideIconTool(GameObject model)
@@ -116,47 +398,37 @@ namespace Hawks.Arges
                 .ToArray();
             if (meshes.Length == 0)
                 return;
-            var lo = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
-            var hi = -lo;
-            foreach (var m in meshes)
-            {
-                var box = m.localBounds;
-                for (int i = 0; i < 8; i++)
-                {
-                    var sign = new Vector3(
-                        (i & 1) == 0 ? -1 : 1,
-                        (i & 2) == 0 ? -1 : 1,
-                        (i & 4) == 0 ? -1 : 1
-                    );
-                    Vector2 v = camera.transform.InverseTransformPoint(
-                        m.transform.TransformPoint(box.center + Vector3.Scale(box.extents, sign))
-                    );
-                    lo = Vector2.Min(lo, v);
-                    hi = Vector2.Max(hi, v);
-                }
-            }
-            var center = (lo + hi) * .5f;
-            model.transform.position -=
-                camera.transform.right * center.x + camera.transform.up * center.y;
-            camera.orthographicSize =
-                Mathf.Max((hi.y - lo.y) * .5f, (hi.x - lo.x) * .5f / Mathf.Max(.01f, cameraAspect))
-                * 1.08f;
-            if (
-                nodes.Any(t =>
-                    t.name.StartsWith("mag_m135_arges", System.StringComparison.OrdinalIgnoreCase)
-                ) || meshes.Any(m => m.name == "Feed box decals")
-            )
-            {
-                float width = camera.orthographicSize * 2f * cameraAspect;
-                model.transform.position -= camera.transform.right * (width * 15f / 314f);
+            // The original body bounds include the detached belt. Gatling's do not.
+            // Projected visible triangle limits in the camera-aligned M135 frame at (6,-16,0).
+            var receiver = meshes.FirstOrDefault(m => m.name == "Body_Standard");
+            if (!receiver)
                 return;
-            }
-            // Keep the mounted 5x3 icon's horizontal span when the same gun occupies 5x2.
-            const float mountedHalfWidth = .2849019f * (5f / 3f);
-            camera.orthographicSize = mountedHalfWidth / cameraAspect;
-            // Visible silhouette center relative to the combined local bounding boxes.
-            model.transform.position -=
-                camera.transform.up * .098f + camera.transform.right * .085f;
+            bool western =
+                receiver.sharedMaterial
+                && receiver.sharedMaterial.name.StartsWith(
+                    "Western_",
+                    System.StringComparison.Ordinal
+                );
+            bool mounted =
+                meshes.Any(m => m.name == "Feed(Clone)" || m.name == "Feed box decals")
+                || nodes.Any(t =>
+                    t.name.StartsWith("mag_m135_arges", System.StringComparison.OrdinalIgnoreCase)
+                );
+            float left = western ? -.6668f : -.6456f;
+            const float right = .1450f,
+                top = .0455f;
+            float bottom = mounted ? -.458f : -.2566f;
+            var origin = camera.transform.InverseTransformPoint(body.position);
+            float scale = Mathf.Abs(body.lossyScale.x / camera.transform.lossyScale.x);
+            var center = new Vector3(
+                origin.x + scale * (left + right) * .5f,
+                origin.y + scale * (bottom + top) * .5f,
+                0f
+            );
+            model.transform.position -= camera.transform.TransformVector(center);
+            // Use one horizontal span for 5x2 and 5x3, protecting vertical margins.
+            camera.orthographicSize =
+                scale * Mathf.Max(.47484f / Mathf.Max(.01f, cameraAspect), (top - bottom) * .55f);
         }
 
         static bool PackRounds(
@@ -171,7 +443,10 @@ namespace Hawks.Arges
             return false;
         }
 
-        static void PositionPreview(GameObject itemGameObject, ref Vector3? initialRotation)
+        static void PositionPreview(
+            GameObject itemGameObject,
+            ref Il2CppSystem.Nullable<Vector3> initialRotation
+        )
         {
             if (!itemGameObject)
                 return;
@@ -208,7 +483,13 @@ namespace Hawks.Arges
             foreach (var mesh in meshes)
                 bounds.Encapsulate(mesh.bounds);
             pivot.pivotPosition = itemGameObject.transform.InverseTransformPoint(bounds.center);
-            pivot.scale = Vector3.one * (meshes.Any(m => m.name == "Feed box decals") ? .60f : 1f);
+            pivot.scale =
+                Vector3.one
+                * (
+                    meshes.Any(m => m.name == "Feed box decals" || m.name == "Feed(Clone)")
+                        ? .60f
+                        : 1f
+                );
             initialRotation = (
                 Quaternion.Euler(6, -16, 0)
                 * Quaternion.Inverse(model.rotation)
@@ -218,7 +499,7 @@ namespace Hawks.Arges
 
         static bool CameraFit(Camera camera, Bounds bounds, string itemTemplateId)
         {
-            if (itemTemplateId != WeaponId || !camera)
+            if (!IsArges(itemTemplateId) || !camera)
                 return true;
             float tan = Mathf.Tan(camera.fieldOfView * Mathf.Deg2Rad * .5f);
             float distance = .45f;
@@ -246,14 +527,15 @@ namespace Hawks.Arges
 
         static void Examine(Player.FirearmController __instance, bool __result)
         {
-            if (!__result || __instance.Item?.TemplateId != WeaponId)
+            if (!__result || !IsArges(__instance.Item?.TemplateId))
                 return;
-            var owner = Traverse.Create(__instance).Field("_player").GetValue<Player>();
+            var owner = __instance._player;
             var root = __instance.HandsHierarchy?.Self;
             if (!owner || !root)
                 return;
             if (instance.gates.TryGetValue(__instance, out var firing))
             {
+                firing.EndBurst();
                 firing.Held = false;
                 firing.ReleasedToGame = false;
                 if (firing.Motor)
@@ -328,8 +610,11 @@ namespace Hawks.Arges
             if (
                 !player
                 || player.PointOfView != EPointOfView.FirstPerson
-                || !(player.HandsController is Player.FirearmController controller)
-                || controller.Item?.TemplateId != WeaponId
+                || !(
+                    player.HandsController?.TryCast<Player.FirearmController>()
+                    is Player.FirearmController controller
+                )
+                || !IsArges(controller.Item?.TemplateId)
             )
             {
                 if (visibleTool || originalTool)
@@ -439,46 +724,61 @@ namespace Hawks.Arges
             }
         }
 
-        static IEnumerable<CodeInstruction> FeedStats(IEnumerable<CodeInstruction> instructions)
+        sealed class FeedStats : ModulePatch
         {
-            var field = AccessTools.Field(typeof(EFT.InventoryLogic.Item), "Attributes");
-            foreach (var op in instructions)
+            protected override System.Reflection.MethodBase GetTargetMethod() =>
+                AccessTools.Method(typeof(EFT.UI.ItemSpecificationPanel), "RecreateAttributeBars");
+
+            [PatchPrefix]
+            static void Prefix(EFT.UI.ItemSpecificationPanel __instance, out BeltDisplay __state)
             {
-                if (op.LoadsField(field))
+                __state = null;
+                var belt = __instance._item;
+                if (!IsBelt(belt?.TemplateId))
+                    return;
+                var filtered = new Il2CppSystem.Collections.Generic.List<ItemAttribute>();
+                foreach (var row in belt.Attributes)
                 {
-                    op.opcode = System.Reflection.Emit.OpCodes.Call;
-                    op.operand = AccessTools.Method(typeof(SpinUp), nameof(VisibleStats));
+                    if (
+                        System.Enum.TryParse<EItemAttributeId>(row.Id?.ToString(), out var id)
+                        && id
+                            is EItemAttributeId.Size
+                                or EItemAttributeId.ContainerSize
+                                or EItemAttributeId.RaidModdable
+                                or EItemAttributeId.Ergonomics
+                                or EItemAttributeId.MaxCount
+                                or EItemAttributeId.MalfFeedChance
+                                or EItemAttributeId.CompatibleWith
+                    )
+                        filtered.Add(row);
                 }
-                yield return op;
+                __state = new BeltDisplay(belt, belt.Attributes, filtered);
+                belt.Attributes = filtered;
+            }
+
+            [PatchFinalizer]
+            static void Restore(BeltDisplay __state)
+            {
+                // A later UI patch may have installed its own list. Never overwrite it.
+                if (__state != null && __state.Item.Attributes?.Pointer == __state.Filtered.Pointer)
+                    __state.Item.Attributes = __state.Rows;
             }
         }
 
-        static List<EFT.InventoryLogic.ItemAttribute> VisibleStats(EFT.InventoryLogic.Item item)
-        {
-            if (item.TemplateId != "686a13500000000000000002")
-                return item.Attributes;
-            return item
-                .Attributes.Where(a =>
-                    a.Id is EFT.InventoryLogic.EItemAttributeId id
-                    && (
-                        id == EFT.InventoryLogic.EItemAttributeId.Size
-                        || id == EFT.InventoryLogic.EItemAttributeId.ContainerSize
-                        || id == EFT.InventoryLogic.EItemAttributeId.RaidModdable
-                        || id == EFT.InventoryLogic.EItemAttributeId.Ergonomics
-                        || id == EFT.InventoryLogic.EItemAttributeId.MaxCount
-                        || id == EFT.InventoryLogic.EItemAttributeId.MalfFeedChance
-                        || id == EFT.InventoryLogic.EItemAttributeId.CompatibleWith
-                    )
-                )
-                .ToList();
-        }
+        sealed record BeltDisplay(
+            Item Item,
+            Il2CppSystem.Collections.Generic.List<ItemAttribute> Rows,
+            Il2CppSystem.Collections.Generic.List<ItemAttribute> Filtered
+        );
 
         void Awake()
         {
             inspectionAngles = System
                 .IO.File.ReadAllLines(
                     System.IO.Path.Combine(
-                        System.IO.Path.GetDirectoryName(Info.Location),
+                        System.IO.Path.GetDirectoryName(
+                            System.Reflection.Assembly.GetExecutingAssembly().Location
+                        ),
                         "inspect-rotor.txt"
                     )
                 )
@@ -486,161 +786,187 @@ namespace Hawks.Arges
                 .ToArray();
             ReadDrawTrack();
             instance = this;
-            patch = new Harmony(Info.Metadata.GUID);
-            patch.Patch(
-                AccessTools.Method(typeof(EFT.UI.ItemSpecificationPanel), "RecreateAttributeBars"),
-                transpiler: new HarmonyMethod(typeof(SpinUp), nameof(FeedStats))
+            Il2CppInterop.Runtime.Injection.ClassInjector.RegisterTypeInIl2Cpp<ArgesPreviewRestore>();
+            Register(new FeedStats());
+            Register(
+                new HookPackRounds0(
+                    AccessTools.Method(
+                        typeof(EFT.InventoryLogic.StackSlot),
+                        "Add",
+                        new[] { typeof(EFT.InventoryLogic.Item), typeof(bool) }
+                    )
+                )
             );
-            patch.Patch(
-                AccessTools.Method(
-                    typeof(EFT.InventoryLogic.StackSlot),
-                    "Add",
-                    new[] { typeof(EFT.InventoryLogic.Item), typeof(bool) }
-                ),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(PackRounds))
+            Register(
+                new HookHideIconTool1(
+                    AccessTools.Method(typeof(ItemIconCreator), "PoseModelByPivot")
+                )
             );
-            patch.Patch(
-                AccessTools.Method(typeof(ItemIconCreator), "PoseModelByPivot"),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(HideIconTool)),
-                postfix: new HarmonyMethod(typeof(SpinUp), nameof(FitArgesIcon))
-            );
-            patch.Patch(
-                AccessTools.Method(
-                    typeof(IconsHash),
-                    "GetItemHash",
-                    new[] { typeof(EFT.InventoryLogic.Item) }
-                ),
-                postfix: new HarmonyMethod(typeof(SpinUp), nameof(ArgesIconHash))
+            Register(
+                new HookArgesIconHash2(
+                    AccessTools.Method(
+                        typeof(IconsHash),
+                        "GetItemHash",
+                        new[] { typeof(EFT.InventoryLogic.Item) }
+                    )
+                )
             );
             RegisterFireRate();
             RegisterLaserCommands();
-            patch.Patch(
-                AccessTools.Method(typeof(ItemIconCreator), "GetItemIcon"),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(IconRequest))
+            Register(
+                new HookIconRequest3(AccessTools.Method(typeof(ItemIconCreator), "GetItemIcon"))
             );
-            patch.Patch(
-                AccessTools.Method(
-                    typeof(EFT.UI.WeaponModding.WeaponPreview),
-                    "PositionGameObject"
-                ),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(PositionPreview))
+            Register(
+                new HookPositionPreview4(
+                    AccessTools.Method(
+                        typeof(EFT.UI.WeaponModding.WeaponPreview),
+                        "PositionGameObject"
+                    )
+                )
             );
-            patch.Patch(
-                AccessTools.Method(typeof(RendererExtensions), "PlaceInClosestPosition"),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(CameraFit))
+            Register(
+                new HookCameraFit5(
+                    AccessTools.Method(typeof(RendererExtensions), "PlaceInClosestPosition")
+                )
             );
-            patch.Patch(
-                AccessTools.Method(
-                    typeof(Player.FirearmController),
-                    "SetTriggerPressed",
-                    new[] { typeof(bool) }
-                ),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(Filter))
-            );
-            patch.Patch(
-                AccessTools.Method(typeof(EFT.UI.ItemUiContext), "ReloadWeapon"),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(AllowMenuReload))
-            );
-            patch.Patch(
-                AccessTools.Method(typeof(EFT.UI.ItemUiContext), "UnloadWeapon"),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(UnloadFromBag))
-            );
-            patch.Patch(
-                AccessTools.Method(typeof(EFT.UI.ItemUiContext), "LoadWeapon"),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(AllowMenuLoadUnload))
-            );
-            patch.Patch(
-                AccessTools.Method(
-                    typeof(EFT.InventoryLogic.Slot),
-                    "Add",
-                    new[] { typeof(EFT.InventoryLogic.Item), typeof(bool), typeof(bool) }
-                ),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(InsertFeed))
-            );
-            patch.Patch(
-                AccessTools.Method(
-                    typeof(EFT.InventoryLogic.Slot),
-                    "RemoveItem",
-                    new[] { typeof(bool) }
-                ),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(RemoveFeed))
-            );
-            patch.Patch(
-                AccessTools.Method(
-                    typeof(EFT.InventoryLogic.ItemController),
-                    "LoadMagazine",
-                    new[]
-                    {
-                        typeof(EFT.InventoryLogic.Ammo),
-                        typeof(EFT.InventoryLogic.Magazine),
-                        typeof(int),
-                        typeof(bool),
-                    }
-                ),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(LoadFeed))
-            );
-            patch.Patch(
-                AccessTools.Method(typeof(Player.FirearmController), "UpdateHipInaccuracy"),
-                postfix: new HarmonyMethod(typeof(SpinUp), nameof(SteadyHipFire))
-            );
-            patch.Patch(
-                AccessTools.Method(typeof(Player.FirearmController), "InitiateShot"),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(ArgesShot))
-            );
-            patch.Patch(
-                AccessTools.Method(typeof(Stamina), "Process"),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(SlowRecovery))
-            );
-            patch.Patch(
-                AccessTools.Method(typeof(Player.FirearmController), "Shot"),
-                transpiler: new HarmonyMethod(typeof(SpinUp), nameof(RepeatableSpread))
-            );
-            patch.Patch(
-                AccessTools.Method(typeof(Player), "GetCurveValue", new[] { typeof(int) }),
-                postfix: new HarmonyMethod(typeof(SpinUp), nameof(ThirdPersonArms))
-            );
-            patch.Patch(
-                AccessTools.Method(
-                    typeof(EFT.UI.Matchmaker.MatchmakerTimeHasCome),
-                    "ShowPlayerModel"
-                ),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(RememberLoadingPreview))
-            );
-            patch.Patch(
-                AccessTools.Method(typeof(EFT.UI.PlayerModelLoader), "CreateWeapon"),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(InventoryPortraitStart)),
-                postfix: new HarmonyMethod(typeof(SpinUp), nameof(InventoryPortraitReady))
-            );
-            foreach (var command in new[] { "CheckAmmo", "CheckChamber", "CanStartReload" })
-                patch.Patch(
+            Register(
+                new HookFilter6(
                     AccessTools.Method(
                         typeof(Player.FirearmController),
-                        command,
-                        System.Type.EmptyTypes
-                    ),
-                    prefix: new HarmonyMethod(typeof(SpinUp), nameof(AllowCheck))
-                );
-            patch.Patch(
-                AccessTools.Method(
-                    typeof(Player.FirearmController),
-                    "SetAim",
-                    new[] { typeof(bool) }
-                ),
-                prefix: new HarmonyMethod(typeof(SpinUp), nameof(Aim))
+                        "SetTriggerPressed",
+                        new[] { typeof(bool) }
+                    )
+                )
             );
-            patch.Patch(
-                AccessTools.Method(
-                    typeof(Player.FirearmController),
-                    "ExamineWeapon",
-                    System.Type.EmptyTypes
-                ),
-                postfix: new HarmonyMethod(typeof(SpinUp), nameof(Examine))
+            Register(
+                new HookAllowMenuReload7(
+                    AccessTools.Method(typeof(EFT.UI.ItemUiContext), "ReloadWeapon")
+                )
+            );
+            Register(
+                new HookUnloadFromBag8(
+                    AccessTools.Method(typeof(EFT.UI.ItemUiContext), "UnloadWeapon")
+                )
+            );
+            Register(
+                new HookAllowMenuLoadUnload9(
+                    AccessTools.Method(typeof(EFT.UI.ItemUiContext), "LoadWeapon")
+                )
+            );
+            Register(
+                new HookInsertFeed10(
+                    AccessTools.Method(
+                        typeof(EFT.InventoryLogic.Slot),
+                        "AddInternal",
+                        new[]
+                        {
+                            typeof(EFT.InventoryLogic.Item),
+                            typeof(bool),
+                            typeof(bool),
+                            typeof(bool),
+                        }
+                    )
+                )
+            );
+            Register(
+                new HookRemoveFeed11(
+                    AccessTools.Method(
+                        typeof(EFT.InventoryLogic.Slot),
+                        "RemoveItemInternal",
+                        new[] { typeof(bool), typeof(bool) }
+                    )
+                )
+            );
+            Register(
+                new HookLoadFeed12(
+                    AccessTools.Method(
+                        typeof(EFT.InventoryLogic.ItemController),
+                        "LoadMagazine",
+                        new[]
+                        {
+                            typeof(EFT.InventoryLogic.Ammo),
+                            typeof(EFT.InventoryLogic.Magazine),
+                            typeof(int),
+                            typeof(bool),
+                        }
+                    )
+                )
+            );
+            Register(
+                new HookSteadyHipFire13(
+                    AccessTools.Method(typeof(Player.FirearmController), "UpdateHipInaccuracy")
+                )
+            );
+            Register(
+                new HookArgesShot14(
+                    AccessTools.Method(typeof(Player.FirearmController), "InitiateShot")
+                )
+            );
+            Register(new HookSlowRecovery15(AccessTools.Method(typeof(Stamina), "Process")));
+            Register(
+                new HookMenuArms(
+                    AccessTools.DeclaredMethod(
+                        typeof(MenuPlayerPoser),
+                        "LateUpdate",
+                        System.Type.EmptyTypes
+                    )
+                )
+            );
+            Register(
+                new HookWorldArms(
+                    AccessTools.DeclaredMethod(typeof(Player), "IkApply", new[] { typeof(float) })
+                )
+            );
+            Register(
+                new HookInventoryPortraitStart18(
+                    AccessTools.Method(typeof(EFT.UI.PlayerModelLoader), "CreateWeapon")
+                )
+            );
+            foreach (var command in new[] { "CheckAmmo", "CheckChamber", "CanStartReload" })
+                Register(
+                    new HookAllowCheck19(
+                        AccessTools.Method(
+                            typeof(Player.FirearmController),
+                            command,
+                            command == "CanStartReload"
+                                ? new[] { typeof(bool) }
+                                : System.Type.EmptyTypes
+                        )
+                    )
+                );
+            // The client inlines the base check. Retain the base hook for virtual calls.
+            Register(
+                new HookClientChamber(
+                    AccessTools.DeclaredMethod(
+                        typeof(EFT.ClientFirearmController),
+                        "CheckChamber",
+                        System.Type.EmptyTypes
+                    )
+                )
+            );
+            Register(
+                new HookAim20(
+                    AccessTools.Method(
+                        typeof(Player.FirearmController),
+                        "SetAim",
+                        new[] { typeof(bool) }
+                    )
+                )
+            );
+            Register(
+                new HookExamine21(
+                    AccessTools.Method(
+                        typeof(Player.FirearmController),
+                        "ExamineWeapon",
+                        System.Type.EmptyTypes
+                    )
+                )
             );
         }
 
         static bool Filter(Player.FirearmController __instance, bool __0)
         {
-            if (__instance.Item?.TemplateId != WeaponId)
+            if (!IsArges(__instance.Item?.TemplateId))
                 return true;
             if (__0 && instance.looks.ContainsKey(__instance))
                 return false;
@@ -649,6 +975,7 @@ namespace Hawks.Arges
             {
                 if (gates.TryGetValue(__instance, out var old))
                 {
+                    old.EndBurst();
                     old.Held = false;
                     old.ReleasedToGame = false;
                 }
@@ -663,47 +990,74 @@ namespace Hawks.Arges
 
         static bool MountedWeapon(EFT.InventoryLogic.Item item)
         {
-            return item?.TemplateId == WeaponId
-                && item.Parent?.Container is EFT.InventoryLogic.Slot slot
-                && slot.ParentItem is EFT.InventoryLogic.InventoryEquipment;
+            return IsArges(item?.TemplateId)
+                && item.Parent?.Container?.TryCast<Slot>() is Slot slot
+                && slot.ParentItem?.TryCast<InventoryEquipment>() != null;
         }
 
         static bool AllowMenuReload(EFT.InventoryLogic.Weapon __0) => !MountedWeapon(__0);
 
         static bool AllowMenuLoadUnload(
             EFT.InventoryLogic.Weapon __0,
-            ref System.Threading.Tasks.Task __result
+            ref Il2CppSystem.Threading.Tasks.Task __result
         )
         {
             if (!MountedWeapon(__0))
                 return true;
-            __result = System.Threading.Tasks.Task.CompletedTask;
+            __result = Il2CppSystem.Threading.Tasks.Task.CompletedTask;
             return false;
         }
 
         static bool UnloadFromBag(
             EFT.InventoryLogic.Weapon __0,
-            EFT.InventoryLogic.ItemController ____itemController,
-            EFT.InventoryLogic.InventoryEquipment ____equipment,
-            ref System.Threading.Tasks.Task __result
+            EFT.UI.ItemUiContext __instance,
+            ref Il2CppSystem.Threading.Tasks.Task __result
         )
         {
-            if (__0?.TemplateId != WeaponId)
+            if (!IsArges(__0?.TemplateId))
                 return true;
             if (MountedWeapon(__0))
             {
-                __result = System.Threading.Tasks.Task.CompletedTask;
+                __result = Il2CppSystem.Threading.Tasks.Task.CompletedTask;
                 return false;
             }
             if (
                 !InGameStatus.InRaid
-                || !(__0.CurrentAddress is EFT.InventoryLogic.GridItemAddress address)
-                || ____equipment == null
-                || !____equipment.Contains(__0)
+                || !(__0.CurrentAddress?.TryCast<GridItemAddress>() is GridItemAddress address)
+                || __instance._equipment == null
+                || !__instance._equipment.Contains(__0)
             )
                 return true;
-            __result = UnloadStoredFeed(__0, address, ____equipment, ____itemController);
+            __result = CompleteUnload(
+                UnloadStoredFeed(__0, address, __instance._equipment, __instance._itemController)
+            );
             return false;
+        }
+
+        static Il2CppSystem.Threading.Tasks.Task CompleteUnload(
+            System.Threading.Tasks.Task operation
+        )
+        {
+            var completion = new Il2CppSystem.Threading.Tasks.TaskCompletionSource<bool>();
+            _ = Complete();
+            return completion.Task;
+
+            async System.Threading.Tasks.Task Complete()
+            {
+                try
+                {
+                    await operation;
+                    completion.TrySetResult(true);
+                }
+                catch (System.OperationCanceledException)
+                {
+                    completion.TrySetCanceled();
+                }
+                catch (System.Exception ex)
+                {
+                    completion.TrySetException(new Il2CppSystem.Exception(ex.ToString()));
+                }
+            }
         }
 
         static async System.Threading.Tasks.Task UnloadStoredFeed(
@@ -717,8 +1071,7 @@ namespace Hawks.Arges
             if (feed == null || feed.PinLockState == EFT.InventoryLogic.EItemPinLockState.Locked)
                 return;
             var held =
-                Comfort.Common.Singleton<GameWorld>.Instance?.MainPlayer?.HandsController
-                as Player.FirearmController;
+                Comfort.Common.Singleton<GameWorld>.Instance?.MainPlayer?.HandsController?.TryCast<Player.FirearmController>();
             if (held?.Item == weapon)
                 return;
             var grids = new[] { address.Grid }
@@ -749,50 +1102,29 @@ namespace Hawks.Arges
 
         static bool MountedFeed(EFT.InventoryLogic.Item item)
         {
-            return item?.TemplateId == "686a13500000000000000002"
-                && MountedWeapon(item.Parent?.Container?.ParentItem);
+            return IsBelt(item?.TemplateId) && MountedWeapon(item.Parent?.Container?.ParentItem);
         }
 
-        static bool InsertFeed(
-            EFT.InventoryLogic.Slot __instance,
+        static bool BlockFeedChange(
+            EFT.InventoryLogic.Slot slot,
             bool simulate,
-            ref Diz.LanguageExtensions.OperationResult<EFT.InventoryLogic.ContainerAddResult> __result
+            bool ignoreRestrictions
         )
         {
-            if (
-                !simulate
-                || __instance.ID != "mod_magazine"
-                || !MountedWeapon(__instance.ParentItem)
-            )
-                return true;
-            __result = new EFT.InventoryLogic.NotRaidModdableError(__instance.ParentItem);
-            return false;
-        }
-
-        static bool RemoveFeed(
-            EFT.InventoryLogic.Slot __instance,
-            bool simulate,
-            ref Diz.LanguageExtensions.OperationResult<EFT.InventoryLogic.ContainerRemoveResult> __result
-        )
-        {
-            if (
-                !simulate
-                || __instance.ID != "mod_magazine"
-                || !MountedWeapon(__instance.ParentItem)
-            )
-                return true;
-            __result = new EFT.InventoryLogic.NotRaidModdableError(__instance.ParentItem);
-            return false;
+            return simulate
+                && !ignoreRestrictions
+                && slot.ID == "mod_magazine"
+                && MountedWeapon(slot.ParentItem);
         }
 
         static bool LoadFeed(
             EFT.InventoryLogic.Magazine __1,
-            ref System.Threading.Tasks.Task<Comfort.Common.IResult> __result
+            ref Il2CppSystem.Threading.Tasks.Task<Comfort.Common.IResult> __result
         )
         {
             if (!MountedFeed(__1))
                 return true;
-            __result = System.Threading.Tasks.Task.FromResult<Comfort.Common.IResult>(
+            __result = Il2CppSystem.Threading.Tasks.Task.FromResult<Comfort.Common.IResult>(
                 new Comfort.Common.FailedResult("Cant StartReload", 0)
             );
             return false;
@@ -800,9 +1132,9 @@ namespace Hawks.Arges
 
         static void SteadyHipFire(Player.FirearmController __instance)
         {
-            if (__instance.Item?.TemplateId != WeaponId)
+            if (!IsArges(__instance.Item?.TemplateId))
                 return;
-            var player = Traverse.Create(__instance).Field("_player").GetValue<Player>();
+            var player = __instance._player;
             if (player == null || player.IsAI || player.ProceduralWeaponAnimation?.Breath == null)
                 return;
             __instance.HipInaccuracy *= .65f;
@@ -823,11 +1155,46 @@ namespace Hawks.Arges
             public float Last = -10;
         }
 
-        static void ArgesShot(Player.FirearmController __instance)
+        static void ArgesShot(
+            Player.FirearmController controller,
+            EFT.InventoryLogic.IWeapon source,
+            Ammo ammo,
+            ref Vector3 direction
+        )
         {
-            if (__instance.Item?.TemplateId != WeaponId)
+            var weapon = controller.Item;
+            if (!IsArges(weapon?.TemplateId))
                 return;
-            var owner = Traverse.Create(__instance).Field("_player").GetValue<Player>();
+            var owner = controller._player;
+            if (
+                ammo != null
+                && source != null
+                && source.Pointer == weapon.Pointer
+                && instance.gates.TryGetValue(controller, out var gate)
+                && gate.Item == weapon.Id
+            )
+                gate.ShotPending = true;
+            // Preserve the direction already supplied by the game and any earlier patches.
+            if (
+                owner
+                && source != null
+                && source.Pointer == weapon.Pointer
+                && ammo != null
+                && direction.sqrMagnitude > 1e-10f
+                && !controller.IsNoOffsetShooting.Invoke()
+            )
+            {
+                var burst = bursts.GetOrCreateValue(controller);
+                int n = NextSpreadIndex(controller);
+                var spread = SpreadAt(direction, n);
+                if (spread.sqrMagnitude > 0f)
+                    direction = (
+                        direction.normalized * 100f
+                        + spread * PredictDispersion(owner, controller, weapon, ammo)
+                    ).normalized;
+                burst.Last = Time.time;
+                burst.Index = n + 1;
+            }
             if (!owner || !owner.IsYourPlayer)
                 return;
             var stamina = owner.Physical.HandsStamina;
@@ -837,27 +1204,17 @@ namespace Hawks.Arges
             instance.recoveryUntil = Time.time + 18f;
         }
 
-        static Vector3 SpreadSample(Player.FirearmController controller)
-        {
-            if (controller.Item?.TemplateId != WeaponId)
-                return UnityEngine.Random.insideUnitSphere;
-            var burst = bursts.GetOrCreateValue(controller);
-            int n = NextSpreadIndex(controller);
-            burst.Last = Time.time;
-            burst.Index = n + 1;
-            return SpreadAt(controller, n);
-        }
-
         static int NextSpreadIndex(Player.FirearmController controller) =>
             bursts.TryGetValue(controller, out var burst)
             && Time.time - burst.Last <= Mathf.Max(.18f, 90f / instance.configuredFireRate.Value)
                 ? burst.Index
                 : 0;
 
-        static Vector3 SpreadAt(Player.FirearmController controller, int n)
+        static Vector3 SpreadAt(Vector3 direction, int n)
         {
-            var point = BurstPoint(n);
-            var forward = controller.WeaponDirection.normalized;
+            const float burstScale = .75f;
+            var point = BurstPoint(n) * burstScale;
+            var forward = direction.normalized;
             var right = Vector3.Cross(Vector3.up, forward).normalized;
             return right * point.x + Vector3.Cross(forward, right) * point.y;
         }
@@ -869,28 +1226,6 @@ namespace Hawks.Arges
                 return new Vector2(0f, Mathf.SmoothStep(0f, .32f, n / (float)riseShots));
             float phase = ((n - riseShots) % 40) * (2f * Mathf.PI / 40f);
             return new Vector2(.18f * Mathf.Sin(phase), .32f + .025f * (1f - Mathf.Cos(phase)));
-        }
-
-        static IEnumerable<CodeInstruction> RepeatableSpread(
-            IEnumerable<CodeInstruction> instructions
-        )
-        {
-            var getter = AccessTools.PropertyGetter(typeof(UnityEngine.Random), "insideUnitSphere");
-            foreach (var op in instructions)
-            {
-                if (!op.Calls(getter))
-                {
-                    yield return op;
-                    continue;
-                }
-                var load = new CodeInstruction(System.Reflection.Emit.OpCodes.Ldarg_0);
-                load.labels.AddRange(op.labels);
-                yield return load;
-                yield return new CodeInstruction(
-                    System.Reflection.Emit.OpCodes.Call,
-                    AccessTools.Method(typeof(SpinUp), nameof(SpreadSample))
-                );
-            }
         }
 
         Stamina recovering;
@@ -909,79 +1244,14 @@ namespace Hawks.Arges
             __instance.Current -= Mathf.Min(__instance.Current, Mathf.Max(0, gain * .5f));
         }
 
-        static EFT.UI.PlayerModelView loadingPreview;
-
-        static void RememberLoadingPreview(EFT.UI.PlayerModelView ____playerModelView)
-        {
-            loadingPreview = ____playerModelView;
-        }
-
-        static void InventoryPortraitStart(
-            EFT.UI.PlayerModelLoader __instance,
-            EFT.InventoryLogic.Item weapon,
-            ref bool animateWeapon,
-            out bool __state
-        )
-        {
-            if (
-                weapon?.TemplateId == WeaponId
-                && ReferenceEquals(__instance.ModelPlayerPoser, loadingPreview?.ModelPlayerPoser)
-            )
-            {
-                // ChangeWeapon starts in PATROL (Arges horizontal hold). Disable the menu's random action picker.
-                animateWeapon = false;
-                __state = false;
-                return;
-            }
-            __state =
-                weapon?.TemplateId == WeaponId
-                && Comfort.Common.Singleton<GameWorld>.Instantiated
-                && Comfort.Common.Singleton<GameWorld>.Instance.MainPlayer?.IsInventoryOpened
-                    == true;
-            if (__state)
-                animateWeapon = false;
-        }
-
-        static void InventoryPortraitReady(EFT.UI.PlayerModelLoader __instance, bool __state)
-        {
-            if (!__state || __instance._weaponAnimator == null)
-                return;
-            var animator = __instance._weaponAnimator;
-            animator.SetBool("Inventory", true);
-            animator.Play("OPEN INVENTORY", animator.GetLayerIndex("Hands"), 0f);
-        }
-
-        static void ThirdPersonArms(Player __instance, int hash, ref float __result)
-        {
-            if (
-                hash != PlayerAnimator.WEAPON_ROOT_3RD
-                && hash != PlayerAnimator.LEFT_HAND_WEIGHT
-                && hash != PlayerAnimator.RIGHT_HAND_WEIGHT
-            )
-                return;
-            if (
-                __instance.PointOfView != EPointOfView.ThirdPerson
-                || !(__instance.HandsController is Player.FirearmController c)
-                || c.Item?.TemplateId != WeaponId
-            )
-                return;
-            if (
-                __instance.MovementContext?.StationaryWeapon != null
-                || __instance.LeftHandInteractionTarget != null
-            )
-                return;
-            // EFT uses (1 - hand weight) to blend onto the animated weapon hand markers.
-            __result = 0f;
-        }
-
         static bool AllowCheck(Player.FirearmController __instance)
         {
-            return __instance.Item?.TemplateId != WeaponId;
+            return !IsArges(__instance.Item?.TemplateId);
         }
 
         static bool Aim(Player.FirearmController __instance, bool __0)
         {
-            if (__instance.Item?.TemplateId != WeaponId)
+            if (!IsArges(__instance.Item?.TemplateId))
                 return true;
             if (!__0)
             {
@@ -1009,7 +1279,7 @@ namespace Hawks.Arges
             var gates = instance.gates;
             if (!gates.TryGetValue(__instance, out var g) || g.Item != __instance.Item.Id)
             {
-                var owner = Traverse.Create(__instance).Field("_player").GetValue<Player>();
+                var owner = __instance._player;
                 if (!owner)
                     return null;
                 var root = __instance.HandsHierarchy?.Self;
@@ -1024,6 +1294,10 @@ namespace Hawks.Arges
                     Item = __instance.Item.Id,
                     Rotor = rotor,
                     Motor = rotor ? rotor.GetComponent<AudioSource>() : null,
+                    Sounds = bank,
+                    Release = bank?.AdditionalSounds.FirstOrDefault(s =>
+                        s.EventName == "ArgesRelease"
+                    ),
                     Clicks = bank
                         ?.AdditionalSounds.FirstOrDefault(s => s.EventName == "ArgesSpinStart")
                         ?.SoundClips,
@@ -1032,7 +1306,7 @@ namespace Hawks.Arges
 
             if (!g.Held && !g.PreSpin && g.Motor && !g.Motor.isPlaying)
             {
-                g.MotorStart = Time.unscaledTime;
+                g.MotorLevel = 0;
                 g.Motor.volume = 0;
                 g.Motor.pitch = .55f;
                 g.Motor.Play();
@@ -1057,6 +1331,7 @@ namespace Hawks.Arges
                 }
                 if (c.IsInReloadOperation() || c.IsInRemoveOperation())
                 {
+                    g.EndBurst();
                     g.Held = false;
                     g.PreSpin = false;
                     g.ReleasedToGame = false;
@@ -1085,8 +1360,12 @@ namespace Hawks.Arges
                     g.Rotor.Rotate(Vector3.down, 1660f * g.Charge * Time.deltaTime, Space.Self);
                 if (g.Motor)
                 {
-                    g.Motor.volume =
-                        .65f * Mathf.SmoothStep(0, 1, (Time.unscaledTime - g.MotorStart) / .08f);
+                    g.MotorLevel = Mathf.MoveTowards(
+                        g.MotorLevel,
+                        charging ? 1f : 0f,
+                        Time.unscaledDeltaTime / (charging ? .08f : .16f)
+                    );
+                    g.Motor.volume = .65f * Mathf.SmoothStep(0f, 1f, g.MotorLevel);
                     g.Motor.pitch = Mathf.Lerp(.55f, 1f, g.Charge);
                 }
                 if (
@@ -1115,7 +1394,8 @@ namespace Hawks.Arges
             releaseLaserAsset?.Invoke();
             releaseLaserAsset = null;
             ClearDrawTool();
-            patch?.UnpatchSelf();
+            foreach (var hook in hooks)
+                hook.Disable();
             gates.Clear();
             instance = null;
         }
@@ -1126,6 +1406,9 @@ namespace Hawks.Arges
 {
     public sealed class ArgesPreviewRestore : MonoBehaviour
     {
+        public ArgesPreviewRestore(System.IntPtr ptr)
+            : base(ptr) { }
+
         internal readonly List<MeshRenderer> Hidden = new List<MeshRenderer>();
         readonly Dictionary<MeshRenderer, Material[]> originals =
             new Dictionary<MeshRenderer, Material[]>();
@@ -1138,7 +1421,7 @@ namespace Hawks.Arges
                 if (originals.ContainsKey(renderer) || renderer.name == "EquipTool")
                     continue;
                 var materials = renderer.sharedMaterials;
-                var toned = (Material[])materials.Clone();
+                var toned = System.Linq.Enumerable.ToArray(materials);
                 bool changed = false;
                 for (int i = 0; i < materials.Length; i++)
                 {

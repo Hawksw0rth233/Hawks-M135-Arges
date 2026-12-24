@@ -1,20 +1,30 @@
 using BepInEx.Configuration;
 using EFT.InventoryLogic;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 
 namespace Hawks.Arges
 {
     public sealed partial class SpinUp
     {
+        private sealed class HookOnWeaponCreated0(System.Reflection.MethodBase target) : ModulePatch
+        {
+            protected override System.Reflection.MethodBase GetTargetMethod() => target;
+
+            [PatchPostfix]
+            static void Postfix(Weapon __instance) => OnWeaponCreated(__instance);
+        }
+
         ConfigEntry<int> configuredFireRate;
-        WeaponTemplate argesTemplate;
+        WeaponTemplate argesTemplate,
+            westernTemplate;
 
         void RegisterFireRate()
         {
             configuredFireRate = Config.Bind(
                 "Weapon",
                 "Fire rate (RPM)",
-                1337,
+                1805,
                 new ConfigDescription(
                     "Automatic fire rate for the M135 Arges. Takes effect on the next burst.",
                     new AcceptableValueRange<int>(60, 6000)
@@ -25,22 +35,24 @@ namespace Hawks.Arges
                 typeof(Weapon),
                 new[] { typeof(string), typeof(WeaponTemplate) }
             );
-            patch.Patch(
-                constructor,
-                postfix: new HarmonyMethod(typeof(SpinUp), nameof(OnWeaponCreated))
-            );
+            Register(new HookOnWeaponCreated0(constructor));
         }
 
         static void OnWeaponCreated(Weapon __instance)
         {
-            if (__instance.TemplateId != WeaponId)
+            if (!IsArges(__instance.TemplateId))
                 return;
-            instance.argesTemplate = __instance.GetTemplate<WeaponTemplate>();
+            if (__instance.TemplateId == WesternId)
+                instance.westernTemplate = __instance.GetTemplate<WeaponTemplate>();
+            else
+                instance.argesTemplate = __instance.GetTemplate<WeaponTemplate>();
             instance.ApplyFireRate();
         }
 
         void ApplyFireRate()
         {
+            if (westernTemplate != null)
+                westernTemplate.bFirerate = configuredFireRate.Value;
             if (argesTemplate != null)
                 argesTemplate.bFirerate = configuredFireRate.Value;
         }
