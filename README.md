@@ -6,6 +6,10 @@ Peacekeeper sells the M135 Arges and its brass-and-wood "Gatling" variant. The t
 
 In F12, open **M135 Arges spin-up → Weapon → Fire rate (RPM)**. The default is 1,805 RPM. Changes apply on the next burst. Existing settings carry over.
 
+## Fika 3
+
+Install the same Arges package on the host, all clients and any headless host. Set the same RPM on each machine. Fika carries the firing direction and tactical light state. Remote players replay the rotating barrels and laser without applying spread or the trigger delay again. Pre-spinning without firing stays local. Single-player use requires no Fika installation.
+
 ## Build the plugins
 
 Use the .NET 10 SDK and the NuGet sources in this repository. Run these commands from the repository root, substituting your SPT installation directory.

@@ -10,6 +10,7 @@ using UnityEngine;
 
 namespace Hawks.Arges
 {
+    [BepInDependency("com.fika.core", BepInDependency.DependencyFlags.SoftDependency)]
     [BepInPlugin("team.aminus.arges.client", "M135 Arges spin-up", "1.2.0")]
     public sealed class Bootstrap : BepInEx.Unity.IL2CPP.BasePlugin
     {
@@ -18,6 +19,7 @@ namespace Hawks.Arges
         public override void Load()
         {
             Instance = this;
+            SpinUp.BindFika();
             AddComponent<SpinUp>();
         }
     }
@@ -188,6 +190,8 @@ namespace Hawks.Arges
         {
             protected override System.Reflection.MethodBase GetTargetMethod() => target;
 
+            // Let Fika transmit the final direction, including the local burst spread.
+            [HarmonyBefore("FirearmController_InitiateShot_Patch")]
             [PatchPrefix]
             static void Prefix(
                 Player.FirearmController __instance,
@@ -300,6 +304,8 @@ namespace Hawks.Arges
             public BaseSoundPlayer.SoundElement Release;
             public bool ShotPending;
             public float MotorLevel;
+            public bool Playback;
+            public float PlaybackUntil;
 
             public void EndBurst()
             {
@@ -527,7 +533,7 @@ namespace Hawks.Arges
 
         static void Examine(Player.FirearmController __instance, bool __result)
         {
-            if (!__result || !IsArges(__instance.Item?.TemplateId))
+            if (!__result || !IsArges(__instance.Item?.TemplateId) || Headless)
                 return;
             var owner = __instance._player;
             var root = __instance.HandsHierarchy?.Self;
@@ -684,6 +690,8 @@ namespace Hawks.Arges
 
         void LateUpdate()
         {
+            if (Headless)
+                return;
             UpdateGripFov();
             UpdateGripPort();
             UpdateDrawTool();
@@ -968,6 +976,8 @@ namespace Hawks.Arges
         {
             if (!IsArges(__instance.Item?.TemplateId))
                 return true;
+            if (IsPlayback(__instance))
+                return true;
             if (__0 && instance.looks.ContainsKey(__instance))
                 return false;
             var gates = instance.gates;
@@ -1166,6 +1176,18 @@ namespace Hawks.Arges
             if (!IsArges(weapon?.TemplateId))
                 return;
             var owner = controller._player;
+            if (IsPlayback(controller))
+            {
+                if (
+                    owner
+                    && ammo != null
+                    && source != null
+                    && source.Pointer == weapon.Pointer
+                    && !Headless
+                )
+                    PlayRemoteShot(controller, weapon);
+                return;
+            }
             if (
                 ammo != null
                 && source != null
@@ -1253,12 +1275,14 @@ namespace Hawks.Arges
         {
             if (!IsArges(__instance.Item?.TemplateId))
                 return true;
+            if (IsPlayback(__instance))
+                return true;
             if (!__0)
             {
                 if (instance.gates.TryGetValue(__instance, out var existing))
                     existing.PreSpin = false;
             }
-            else if (Input.GetMouseButton(1))
+            else if (!Headless && Input.GetMouseButton(1))
             {
                 var g = PrepareSpin(__instance);
                 if (g != null)
@@ -1293,8 +1317,8 @@ namespace Hawks.Arges
                     Owner = owner,
                     Item = __instance.Item.Id,
                     Rotor = rotor,
-                    Motor = rotor ? rotor.GetComponent<AudioSource>() : null,
-                    Sounds = bank,
+                    Motor = !Headless && rotor ? rotor.GetComponent<AudioSource>() : null,
+                    Sounds = Headless ? null : bank,
                     Release = bank?.AdditionalSounds.FirstOrDefault(s =>
                         s.EventName == "ArgesRelease"
                     ),
@@ -1304,7 +1328,7 @@ namespace Hawks.Arges
                 };
             }
 
-            if (!g.Held && !g.PreSpin && g.Motor && !g.Motor.isPlaying)
+            if (!Headless && !g.Held && !g.PreSpin && g.Motor && !g.Motor.isPlaying)
             {
                 g.MotorLevel = 0;
                 g.Motor.volume = 0;
@@ -1339,13 +1363,23 @@ namespace Hawks.Arges
                 if (g.PreSpin && (!Application.isFocused || !Input.GetMouseButton(1)))
                     g.PreSpin = false;
                 bool charging = g.Held || g.PreSpin;
+                if (g.Playback)
+                {
+                    charging =
+                        Time.time < g.PlaybackUntil
+                        && !c.IsInRemoveOperation()
+                        && !c.IsInReloadOperation();
+                    if (!charging)
+                        g.EndBurst();
+                }
                 g.Charge = Mathf.MoveTowards(
                     g.Charge,
                     charging ? 1 : 0,
                     Time.deltaTime * (charging ? 1 : 2) / ReadyTime
                 );
                 if (
-                    g.Held
+                    !g.Playback
+                    && g.Held
                     && g.ReleasedToGame
                     && c.Item is EFT.InventoryLogic.Weapon empty
                     && empty.ChamberAmmoCount == 0
@@ -1369,7 +1403,8 @@ namespace Hawks.Arges
                     g.Motor.pitch = Mathf.Lerp(.55f, 1f, g.Charge);
                 }
                 if (
-                    g.Held
+                    !g.Playback
+                    && g.Held
                     && !g.ReleasedToGame
                     && g.Charge >= 1
                     && c.Item is EFT.InventoryLogic.Weapon w
@@ -1390,6 +1425,7 @@ namespace Hawks.Arges
 
         void OnDestroy()
         {
+            DisposePeers();
             DisposeLaser();
             releaseLaserAsset?.Invoke();
             releaseLaserAsset = null;

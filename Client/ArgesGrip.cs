@@ -286,6 +286,8 @@ namespace Hawks.Arges
 
         void OnEnable()
         {
+            if (Headless)
+                return;
             preGrip ??= (System.Action<Camera>)ApplyGrip;
             postGrip ??= (System.Action<Camera>)AfterGrip;
             Camera.onPreCull += preGrip;

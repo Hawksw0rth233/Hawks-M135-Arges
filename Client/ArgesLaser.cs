@@ -272,6 +272,38 @@ namespace Hawks.Arges
             lightOrder.Clear();
         }
 
+        static bool FindEmitter(
+            Player.FirearmController controller,
+            Transform rig,
+            out Transform body,
+            out Vector3 tip
+        )
+        {
+            tip = default;
+            // The gameplay fireport is temporarily offset outside camera rendering.
+            // Use the visible rotor instead. Gatling has a shorter barrel.
+            body = rig.GetComponentsInChildren<Transform>(true)
+                .FirstOrDefault(t =>
+                    t.name == "ArgesFireRotor"
+                    && t.gameObject.activeInHierarchy
+                    && t.Find("Barrel_Standard")
+                );
+            if (!body)
+                return false;
+            var barrel = body.Find("Barrel_Standard");
+            var face = new Vector3(
+                controller.Item.TemplateId == WesternId ? -.00665881f : -.00669925f,
+                0f,
+                -.001457172f
+            );
+            // Project the end plane onto the rotation axis, avoiding any radial wobble.
+            tip = Vector3.Project(
+                body.InverseTransformPoint(barrel.TransformPoint(face)),
+                Vector3.down
+            );
+            return true;
+        }
+
         bool BindLaser(Player player, Player.FirearmController controller)
         {
             var rig = controller.HandsHierarchy?.Self;
@@ -290,27 +322,8 @@ namespace Hawks.Arges
                 LoadNativeBeam();
                 return false;
             }
-            // The gameplay fireport is temporarily offset outside camera rendering.
-            // Use the visible rotor instead. Gatling has a shorter barrel.
-            laserBody = rig.GetComponentsInChildren<Transform>(true)
-                .FirstOrDefault(t =>
-                    t.name == "ArgesFireRotor"
-                    && t.gameObject.activeInHierarchy
-                    && t.Find("Barrel_Standard")
-                );
-            if (!laserBody)
+            if (!FindEmitter(controller, rig, out laserBody, out laserTip))
                 return false;
-            var barrel = laserBody.Find("Barrel_Standard");
-            var face = new Vector3(
-                controller.Item.TemplateId == WesternId ? -.00665881f : -.00669925f,
-                0f,
-                -.001457172f
-            );
-            // Project the end plane onto the rotation axis, avoiding any radial wobble.
-            laserTip = Vector3.Project(
-                laserBody.InverseTransformPoint(barrel.TransformPoint(face)),
-                Vector3.down
-            );
             var clone = Instantiate(beamPrefab.gameObject, laserBody, false);
             clone.transform.localPosition = laserTip;
             clone.SetActive(false);

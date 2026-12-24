@@ -58,9 +58,14 @@ public sealed partial class SpinUp
                 || !IsArges(gun.Item?.TemplateId)
             )
             {
+                instance?.RemovePeerBeam(id);
                 Actors.Remove(id);
                 return;
             }
+            if (Headless)
+                return;
+            if (IsPlayback(gun))
+                instance?.UpdatePeerBeam(__instance, gun);
             if (
                 __instance.MovementContext?.StationaryWeapon != null
                 || __instance.LeftHandInteractionTarget != null
